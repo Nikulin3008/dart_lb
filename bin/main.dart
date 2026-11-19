@@ -10,14 +10,17 @@ import 'dart:io';
 /// Базовий інтерфейс для узагальненого сховища
 abstract class Identifiable {
   const Identifiable();
+
   String get id;
 }
 
 /// Домішка з обмеженням [on], яка додає спільну поведінку валідації.
 /// Підмішується лише до класів, що реалізують [Identifiable].
 mixin Validatable on Identifiable {
-  bool get isValid;
-  
+  bool isValidAt([DateTime? now]);
+
+  bool get isValid => isValidAt();
+
   List<String> validate() {
     if (!isValid) return ['Сутність $id не пройшла внутрішню валідацію'];
     return [];
@@ -42,21 +45,25 @@ sealed class CandidateLevel {
   }
 }
 
-class Junior extends CandidateLevel { const Junior(); }
-class Middle extends CandidateLevel { const Middle(); }
-class Senior extends CandidateLevel { const Senior(); }
+class Junior extends CandidateLevel {
+  const Junior();
+}
+
+class Middle extends CandidateLevel {
+  const Middle();
+}
+
+class Senior extends CandidateLevel {
+  const Senior();
+}
 // Для перевірки помилки компіляції (пункт 6) розкоментуй цей рядок:
 // class Expert extends CandidateLevel { const Expert(); }
 
 /// Перелічення з полями, конструктором та методом
-enum WorkFormat {
+enum WorkFormat(final String displayName, final bool isFlexible) {
   remote('Віддалено', true),
   office('Офіс', false),
   hybrid('Гібрид', true);
-  const WorkFormat(this.displayName, this.isFlexible);
-
-  final String displayName;
-  final bool isFlexible;
 
   String getDescription() => '$displayName (Гнучкий графік: $isFlexible)';
 }
@@ -65,64 +72,93 @@ enum WorkFormat {
 // 3. Класи-сутності
 // ==========================================
 
-/// Незмінний (immutable) клас-сутність.
-class Vacancy extends Identifiable with Validatable {
+typedef _VacancyCsvData = ({
+  String id,
+  String company,
+  String position,
+  List<String> technologyStack,
+  CandidateLevel level,
+  int minSalary,
+  int maxSalary,
+  DateTime publishedAt,
+  WorkFormat workFormat,
+});
 
-  /// Генеративний константний конструктор (виконує роль первинного)
-  const Vacancy({
-    required this.id,
-    required this.company,
-    required this.position,
-    required this.technologyStack,
-    required this.level,
-    required this.minSalary,
-    required this.maxSalary,
-    required this.publishedAt,
-    this.workFormat = WorkFormat.remote,
-  });
-
-  /// Іменований конструктор для розбору рядка. 
+/// Незмінний (immutable) клас-сутність із первинним конструктором Dart 3.13.
+class const Vacancy({
+  @override required final String id,
+  required final String company,
+  required final String position,
+  required final List<String> technologyStack,
+  required final CandidateLevel level,
+  required final int minSalary,
+  required final int maxSalary,
+  required final DateTime publishedAt,
+  final WorkFormat workFormat = WorkFormat.remote,
+}) extends Identifiable with Validatable {
+  /// Іменований конструктор для розбору рядка.
   /// Якщо дані некоректні, ініціалізація викине виняток.
-  Vacancy.fromCsv(String line)
-      : id = _generateId(line),
-        company = line.split(',')[0].trim(),
-        position = line.split(',')[1].trim(),
-        technologyStack = line.split(',')[2].trim().split('|'),
-        level = CandidateLevel.fromString(line.split(',')[3].trim()),
-        minSalary = _parseSalary(line.split(',')[4].trim()).$1,
-        maxSalary = _parseSalary(line.split(',')[4].trim()).$2,
-        publishedAt = _parseStrictIsoDate(line.split(',')[5].trim()),
-        workFormat = WorkFormat.remote;
+  new fromCsv(String line) : this._fromParsed(_parseCsv(line));
+
+  new _fromParsed(_VacancyCsvData data)
+    : this(
+        id: data.id,
+        company: data.company,
+        position: data.position,
+        technologyStack: data.technologyStack,
+        level: data.level,
+        minSalary: data.minSalary,
+        maxSalary: data.maxSalary,
+        publishedAt: data.publishedAt,
+        workFormat: data.workFormat,
+      );
 
   /// Фабричний конструктор для кешування об'єктів за ID
-  factory Vacancy.cached(Vacancy instance) {
+  factory cached(Vacancy instance) {
     return _cache.putIfAbsent(instance.id, () => instance);
   }
+
   // Кеш для фабричного конструктора
-  static final Map<String, Vacancy> _cache = {};
+  static final Map<String, Vacancy> _cache = <String, Vacancy>{};
 
-  @override
-  final String id;
-  final String company;
-  final String position;
-  final List<String> technologyStack;
-  final CandidateLevel level;
-  final int minSalary;
-  final int maxSalary;
-  final DateTime publishedAt;
-  final WorkFormat workFormat;
-
-  // Допоміжні статичні методи для парсингу в іменованому конструкторі
-  static String _generateId(String line) {
+  /// Розбирає CSV лише один раз і повертає типізовані значення записом.
+  static _VacancyCsvData _parseCsv(String line) {
     final parts = line.split(',');
-    if (parts.length < 6) throw const FormatException('Недостатньо полів');
-    return '${parts[0].trim()}_${parts[1].trim()}'.toLowerCase();
+    if (parts.length != 6) {
+      throw FormatException('Очікується 6 полів, отримано ${parts.length}');
+    }
+
+    final String company = parts[0].trim();
+    final String position = parts[1].trim();
+    final String technologyStack = parts[2].trim();
+    final String level = parts[3].trim();
+    final String salary = parts[4].trim();
+    final String publishedAt = parts[5].trim();
+    final (int minSalary, int maxSalary) = _parseSalary(salary);
+
+    return (
+      id: '${company}_$position'.toLowerCase(),
+      company: company,
+      position: position,
+      technologyStack: technologyStack.split('|'),
+      level: CandidateLevel.fromString(level),
+      minSalary: minSalary,
+      maxSalary: maxSalary,
+      publishedAt: _parseStrictIsoDate(publishedAt),
+      workFormat: WorkFormat.remote,
+    );
   }
 
   static (int, int) _parseSalary(String source) {
-    final match = RegExp(r'^\$(\d+)-\$(\d+)$').firstMatch(source);
-    if (match == null) throw FormatException('Некоректна зарплата: $source');
-    return (int.parse(match.group(1)!), int.parse(match.group(2)!));
+    final RegExpMatch? match = RegExp(r'^\$(\d+)-\$(\d+)$').firstMatch(source);
+    final String? minimumText = match?.group(1);
+    final String? maximumText = match?.group(2);
+    final int? minimum = int.tryParse(minimumText ?? '');
+    final int? maximum = int.tryParse(maximumText ?? '');
+    if (minimum == null || maximum == null) {
+      throw FormatException('Некоректна зарплата: $source');
+    }
+    return (minimum, maximum);
   }
 
   static DateTime _parseStrictIsoDate(String source) {
@@ -137,7 +173,12 @@ class Vacancy extends Identifiable with Validatable {
   }
 
   @override
-  bool get isValid => minSalary > 0 && maxSalary >= minSalary && publishedAt.isBefore(DateTime.now());
+  bool isValidAt([DateTime? now]) {
+    final DateTime current = now ?? DateTime.now();
+    return minSalary > 0 &&
+        maxSalary >= minSalary &&
+        publishedAt.isBefore(current);
+  }
 
   /// Перевизначення для порівняння за значенням
   @override
@@ -154,19 +195,17 @@ class Vacancy extends Identifiable with Validatable {
   int get hashCode => Object.hash(id, company, position, minSalary);
 
   @override
-  String toString() => 'Vacancy($company, $position, \$$minSalary-\$$maxSalary)';
+  String toString() =>
+      'Vacancy($company, $position, \$$minSalary-\$$maxSalary)';
 }
 
 /// Другий клас для демонстрації домішки (mixin)
-class CompanyProfile extends Identifiable with Validatable {
-
-  const CompanyProfile(this.id, this.name);
+class const CompanyProfile({
+  @override required final String id,
+  required final String name,
+}) extends Identifiable with Validatable {
   @override
-  final String id;
-  final String name;
-
-  @override
-  bool get isValid => name.isNotEmpty;
+  bool isValidAt([DateTime? now]) => name.isNotEmpty;
 }
 
 // ==========================================
@@ -178,11 +217,11 @@ class Repository<T extends Identifiable> {
   final Map<String, T> _items = {};
 
   void add(T item) => _items[item.id] = item;
-  
+
   T? findById(String id) => _items[id];
-  
+
   Iterable<T> where(bool Function(T) test) => _items.values.where(test);
-  
+
   List<T> get all => _items.values.toList();
 }
 
@@ -192,8 +231,9 @@ class Repository<T extends Identifiable> {
 
 extension DateTimeFormatting on DateTime {
   /// Корисний метод для предметної області: повертає вік вакансії у днях
-  int daysAgo() {
-    final diff = DateTime.now().difference(this).inDays;
+  int daysAgo([DateTime? now]) {
+    final DateTime current = now ?? DateTime.now();
+    final int diff = current.difference(this).inDays;
     return diff < 0 ? 0 : diff;
   }
 }
@@ -211,7 +251,11 @@ const List<String> csvRows = <String>[
 ];
 
 /// Використання запису (record) для повернення кількох значень
-(int parsed, int failed) processCsv(List<String> rows, Repository<Vacancy> repo) {
+/// повернення
+(int parsed, int failed) processCsv(
+  List<String> rows,
+  Repository<Vacancy> repo,
+) {
   int success = 0;
   int fail = 0;
 
@@ -225,7 +269,7 @@ const List<String> csvRows = <String>[
       } else {
         fail++;
       }
-    } catch (e) {
+    } on FormatException {
       fail++;
     }
   }
@@ -235,12 +279,16 @@ const List<String> csvRows = <String>[
 void printSpecialOffers(Vacancy v) {
   // Деструктуризація запису та зіставлення зі зразком з охоронцем (when)
   final info = (v.level, v.minSalary);
-  
+
   switch (info) {
     case (Senior(), final salary) when salary > 3000:
-      stdout.writeln('🔥 Гаряча пропозиція для Senior: \$$salary+ у ${v.company}');
+      stdout.writeln(
+        '🔥 Гаряча пропозиція для Senior: \$$salary+ у ${v.company}',
+      );
     case (Junior(), _):
-      stdout.writeln('🌱 Вакансія для початківців: ${v.position} у ${v.company}');
+      stdout.writeln(
+        '🌱 Вакансія для початківців: ${v.position} у ${v.company}',
+      );
     case _:
       break;
   }
@@ -257,10 +305,10 @@ double getSalaryMultiplier(CandidateLevel level) {
 
 void main() {
   final repo = Repository<Vacancy>();
-  
+
   // Деструктуризація результату
   final (successCount, failCount) = processCsv(csvRows, repo);
-  
+
   stdout.writeln('=== ЗВІТ З ПАРСИНГУ ===');
   stdout.writeln('Успішно додано: $successCount');
   stdout.writeln('Відхилено (помилки/невалідні): $failCount\n');
@@ -269,16 +317,38 @@ void main() {
   for (final vacancy in repo.all) {
     // Використання extension
     final age = vacancy.publishedAt.daysAgo();
-    stdout.writeln('${vacancy.toString()} | Активна: $age дн. | ${vacancy.workFormat.getDescription()}');
-    
+    stdout.writeln(
+      '${vacancy.toString()} | Активна: $age дн. | ${vacancy.workFormat.getDescription()}',
+    );
+
     // Патерн-матчинг
     printSpecialOffers(vacancy);
   }
 
   // Експеримент із Set та hashCode (Пункт 4)
-  final v1 = Vacancy(id: '1', company: 'A', position: 'Dev', technologyStack: [], level: Junior(), minSalary: 1000, maxSalary: 2000, publishedAt: DateTime.now());
-  final v2 = Vacancy(id: '1', company: 'A', position: 'Dev', technologyStack: [], level: Junior(), minSalary: 1000, maxSalary: 2000, publishedAt: DateTime.now());
-  
+  final v1 = Vacancy(
+    id: '1',
+    company: 'A',
+    position: 'Dev',
+    technologyStack: [],
+    level: Junior(),
+    minSalary: 1000,
+    maxSalary: 2000,
+    publishedAt: DateTime.now(),
+  );
+  final v2 = Vacancy(
+    id: '1',
+    company: 'A',
+    position: 'Dev',
+    technologyStack: [],
+    level: Junior(),
+    minSalary: 1000,
+    maxSalary: 2000,
+    publishedAt: DateTime.now(),
+  );
+
   final set = {v1, v2};
-  stdout.writeln('\nРозмір множини Set з двома однаковими об\'єктами: ${set.length}');
+  stdout.writeln(
+    '\nРозмір множини Set з двома однаковими об\'єктами: ${set.length}',
+  );
 }
