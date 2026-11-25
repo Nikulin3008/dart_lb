@@ -28,7 +28,7 @@ Future<void> main() async {
   // ignore: unawaited_futures
   repository.save(sample('forgotten'));
   stdout.writeln(
-    'Забутий await: ${await repository.load('forgotten') == null ? 'даних ще немає' : 'дані є'}',
+    'Забутий await (синхронне читання): ${repository.containsSynchronously('forgotten') ? 'дані є' : 'даних ще немає'}',
   );
   await Future<void>.delayed(const Duration(milliseconds: 550));
   final Stopwatch sequential = Stopwatch()..start();
@@ -54,6 +54,7 @@ Future<void> main() async {
     await <Future<String>>[
       Future<String>.value('успіх'),
       Future<String>.error(StateError('групова помилка')),
+      Future<String>.value('ще один успіх'),
     ].wait;
   } on ParallelWaitError<List<String?>, List<AsyncError?>> catch (error) {
     stdout.writeln(
@@ -79,21 +80,18 @@ Future<void> main() async {
 
 Future<void> demonstrateIsolates() async {
   stdout.writeln('\n=== ЛР №3: Isolate.run ===');
-  const int limit = 50000;
+  const int limit = 1000000;
   final Stopwatch mainWatch = Stopwatch()..start();
   final int mainResult = countPrimes(limit);
   mainWatch.stop();
   isolateMarker = 0;
-  final Stopwatch isolateWatch = Stopwatch()..start();
-  final int isolateResult = await Isolate.run<int>(
-    () => isolatedPrimeCount(limit),
-  );
-  isolateWatch.stop();
+  final (int isolateResult, int isolateMilliseconds) =
+      await Isolate.run<(int, int)>(() => timedIsolatedPrimeCount(limit));
   stdout.writeln(
     'Головний ізолят: $mainResult простих, ${mainWatch.elapsedMilliseconds} мс',
   );
   stdout.writeln(
-    'Isolate.run: $isolateResult простих, ${isolateWatch.elapsedMilliseconds} мс',
+    'Isolate.run (CPU-обчислення): $isolateResult простих, $isolateMilliseconds мс',
   );
   stdout.writeln(
     'Глобальна змінна після Isolate.run: $isolateMarker (очікується 0)',
@@ -149,17 +147,26 @@ Future<void> demonstrateStreams() async {
   await resilient.close();
   await resilientSub.cancel();
   stdout.writeln('listen продовжив: $continued');
-  final Stream<int> single = Stream<int>.fromIterable(<int>[1]);
-  single.listen((_) {});
+  final StreamController<int> singleController = StreamController<int>();
+  final StreamSubscription<int> singleSubscription = singleController.stream
+      .listen((_) {});
   try {
-    single.listen((_) {});
+    singleController.stream.listen((_) {});
   } on StateError catch (error) {
     stdout.writeln('Помилка подвійної підписки: $error');
   }
+  await singleSubscription.cancel();
+  await singleController.close();
   final Stream<int> broadcast = Stream<int>.fromIterable(<int>[1])
       .asBroadcastStream();
-  broadcast.listen((_) {});
-  broadcast.listen((_) {});
+  final StreamSubscription<int> firstBroadcastSubscription = broadcast.listen(
+    (_) {},
+  );
+  final StreamSubscription<int> secondBroadcastSubscription = broadcast.listen(
+    (_) {},
+  );
+  await firstBroadcastSubscription.cancel();
+  await secondBroadcastSubscription.cancel();
   stdout.writeln('Broadcast: дві підписки успішні');
   final List<String> pipeline =
       await Stream<VacancyEvent>.fromIterable(<VacancyEvent>[

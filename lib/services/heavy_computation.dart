@@ -20,3 +20,12 @@ int isolatedPrimeCount(int limit) {
   isolateMarker = 99;
   return countPrimes(limit);
 }
+
+/// Повертає результат і час саме CPU-обчислення, без старту ізолята.
+(int result, int milliseconds) timedIsolatedPrimeCount(int limit) {
+  isolateMarker = 99;
+  final Stopwatch stopwatch = Stopwatch()..start();
+  final int result = countPrimes(limit);
+  stopwatch.stop();
+  return (result, stopwatch.elapsedMilliseconds);
+}
