@@ -1,0 +1,7 @@
+.dart_tool/
+build/
+*.exe
+*.docx
+*.pdf
+~$*
+report_lb4.md

@@ -1,0 +1,20 @@
+name: vacancy_registry
+description: >-
+  Modular Dart application for managing IT vacancies: file storage, streaming
+  CSV import, Remotive REST API client, CLI, and Shelf HTTP service.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  args: ^2.5.0
+  http: ^1.2.0
+  path: ^1.9.0
+  shelf: ^1.4.0
+  shelf_router: ^1.1.0
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.25.0
