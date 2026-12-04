@@ -1,0 +1,8 @@
+# Демонстраційний CSV-файл ІТ-вакансій для потокового читання
+Company,Position,TechnologyStack,Level,Salary,PublishedAt,WorkFormat
+NovaTech,Flutter Developer,Dart|Flutter|REST,Middle,$1800-$2600,2026-10-01,remote
+CloudWay,Backend Dart Engineer,Dart|Shelf|PostgreSQL,Senior,$3400-$4800,2026-09-28,hybrid
+PixelForge,Junior Mobile Developer,Dart|Flutter|Firebase,Junior,$900-$1400,2026-10-10,office
+DataPulse,Fullstack Engineer,Dart|Flutter|Docker,Middle,$2200-$3100,2026-11-05,remote
+BrokenCorp,Developer,Dart|Flutter,Middle,$1500-$2200
+FutureRole,Platform Architect,Dart|Kubernetes,Senior,$4200-$5500,2099-01-01,remote

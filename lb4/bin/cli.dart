@@ -3,7 +3,10 @@ library;
 
 import 'dart:io';
 
-/// Початкова точка входу CLI.
+import 'package:vacancy_registry/vacancy_registry.dart';
+
+/// Запускає CLI-раннер з аргументами командного рядка та встановлює [exitCode].
 Future<void> main(List<String> arguments) async {
-  stdout.writeln('Vacancy Registry CLI initialized (${arguments.length} args).');
+  final VacancyCliRunner runner = VacancyCliRunner();
+  exitCode = await runner.run(arguments);
 }
