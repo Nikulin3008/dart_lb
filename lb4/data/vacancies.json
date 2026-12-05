@@ -1,0 +1,62 @@
+[
+  {
+    "id": "novatech_flutter_developer",
+    "company": "NovaTech",
+    "position": "Flutter Developer",
+    "technologyStack": [
+      "Dart",
+      "Flutter",
+      "REST"
+    ],
+    "level": "middle",
+    "minSalary": 1800,
+    "maxSalary": 2600,
+    "publishedAt": "2026-10-01T00:00:00.000",
+    "workFormat": "remote"
+  },
+  {
+    "id": "cloudway_backend_dart_engineer",
+    "company": "CloudWay",
+    "position": "Backend Dart Engineer",
+    "technologyStack": [
+      "Dart",
+      "Shelf",
+      "PostgreSQL"
+    ],
+    "level": "senior",
+    "minSalary": 3400,
+    "maxSalary": 4800,
+    "publishedAt": "2026-09-28T00:00:00.000",
+    "workFormat": "hybrid"
+  },
+  {
+    "id": "pixelforge_junior_mobile_developer",
+    "company": "PixelForge",
+    "position": "Junior Mobile Developer",
+    "technologyStack": [
+      "Dart",
+      "Flutter",
+      "Firebase"
+    ],
+    "level": "junior",
+    "minSalary": 900,
+    "maxSalary": 1400,
+    "publishedAt": "2026-10-10T00:00:00.000",
+    "workFormat": "office"
+  },
+  {
+    "id": "datapulse_fullstack_engineer",
+    "company": "DataPulse",
+    "position": "Fullstack Engineer",
+    "technologyStack": [
+      "Dart",
+      "Flutter",
+      "Docker"
+    ],
+    "level": "middle",
+    "minSalary": 2200,
+    "maxSalary": 3100,
+    "publishedAt": "2026-11-05T00:00:00.000",
+    "workFormat": "remote"
+  }
+]
