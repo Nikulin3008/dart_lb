@@ -80,9 +80,9 @@ void main() {
     test(
       'CandidateLevel, WorkFormat та CompanyProfile підтримують серіалізацію',
       () {
-        expect(getSalaryMultiplier(const Junior()), equals(1.0));
-        expect(getSalaryMultiplier(const Middle()), equals(1.5));
-        expect(getSalaryMultiplier(const Senior()), equals(2.5));
+        expect(getSalaryMultiplier(const Junior()), closeTo(1.0, 1e-9));
+        expect(getSalaryMultiplier(const Middle()), closeTo(1.5, 1e-9));
+        expect(getSalaryMultiplier(const Senior()), closeTo(2.5, 1e-9));
         expect(() => CandidateLevel.fromString('lead'), throwsFormatException);
         expect(() => WorkFormat.fromString('onsite'), throwsFormatException);
 

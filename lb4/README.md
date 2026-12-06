@@ -116,3 +116,10 @@ dart test
 dart compile exe bin/cli.dart -o build/vacancy_cli.exe
 dart compile exe bin/server.dart -o build/vacancy_server.exe
 ```
+
+### Порівняння часу холодного запуску (JIT проти AOT)
+
+| Режим запуску | Команда | Час старту |
+| :--- | :--- | :---: |
+| Dart VM (JIT) | `dart run bin/cli.dart --help` | `1501 мс` |
+| Нативний AOT `.exe` | `.\build\vacancy_cli.exe --help` | `37 мс` |
