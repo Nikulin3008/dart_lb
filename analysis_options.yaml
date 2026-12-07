@@ -20,3 +20,4 @@ linter:
     - type_annotate_public_apis
     - unawaited_futures
     - discarded_futures
+    - public_member_api_docs

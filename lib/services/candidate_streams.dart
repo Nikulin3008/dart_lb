@@ -2,11 +2,17 @@ import 'dart:async';
 
 import '../models/recruitment_models.dart';
 
-/// Події зміни стану вакансії.
+/// Подія зміни стану вакансії.
 class VacancyEvent {
+  /// Створює подію типу [type] для вакансії [vacancy].
   const VacancyEvent(this.type, this.vacancy);
+
+  /// Тип події: `created`, `updated` або `deleted`.
   final String type;
+
+  /// Вакансія, якої стосується подія.
   final Vacancy vacancy;
+
   @override
   String toString() => '$type:${vacancy.id}';
 }
@@ -21,5 +27,6 @@ Stream<T> watchAll<T>(Iterable<T> items) async* {
   }
 }
 
+/// Створює однопідписний контролер, що буферизує події до першої підписки.
 StreamController<VacancyEvent> bufferedEvents() =>
     StreamController<VacancyEvent>();
