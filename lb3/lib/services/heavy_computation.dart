@@ -1,3 +1,4 @@
+/// Глобальна змінна для демонстрації ізоляції пам'яті між ізолятами.
 int isolateMarker = 0;
 
 /// CPU-інтенсивний підрахунок простих чисел для демонстрації ізолятів.
@@ -16,6 +17,7 @@ int countPrimes(int limit) {
   return count;
 }
 
+/// Змінює [isolateMarker] у своєму ізоляті та рахує прості числа.
 int isolatedPrimeCount(int limit) {
   isolateMarker = 99;
   return countPrimes(limit);
@@ -23,9 +25,8 @@ int isolatedPrimeCount(int limit) {
 
 /// Повертає результат і час саме CPU-обчислення, без старту ізолята.
 (int result, int milliseconds) timedIsolatedPrimeCount(int limit) {
-  isolateMarker = 99;
   final Stopwatch stopwatch = Stopwatch()..start();
-  final int result = countPrimes(limit);
+  final int result = isolatedPrimeCount(limit);
   stopwatch.stop();
   return (result, stopwatch.elapsedMilliseconds);
 }

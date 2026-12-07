@@ -7,30 +7,182 @@ import 'package:vacancy_registry/repositories/async_repository.dart';
 import 'package:vacancy_registry/services/candidate_streams.dart';
 import 'package:vacancy_registry/services/heavy_computation.dart';
 
-Vacancy sample(String id) => Vacancy(
+/// Фіксований «поточний» момент для відтворюваної валідації та віку вакансій.
+final DateTime referenceNow = DateTime(2026, 12, 7);
+
+/// Створює демонстраційну вакансію з ідентифікатором [id], форматом
+/// [workFormat] і рівнем [level].
+Vacancy sample(
+  String id, {
+  WorkFormat workFormat = WorkFormat.remote,
+  CandidateLevel level = const Middle(),
+}) => Vacancy(
   id: id,
   company: 'NovaTech',
   position: 'Dart Developer',
-  technologyStack: <String>['Dart'],
-  level: const Middle(),
+  technologyStack: const <String>['Dart'],
+  level: level,
   minSalary: 1800,
   maxSalary: 2600,
   publishedAt: DateTime(2026),
+  workFormat: workFormat,
 );
+
+/// Імітує асинхронну операцію тривалістю 500 мс; за [fail] кидає помилку.
 Future<void> task(String name, {bool fail = false}) async {
   await Future<void>.delayed(const Duration(milliseconds: 500));
   if (fail) throw StateError('Помилка операції $name');
 }
 
+/// Точка входу: модель предметної області + усі кроки ЛР №3.
 Future<void> main() async {
-  stdout.writeln('=== ЛР №3: Future та async/await ===');
+  final Repository<Vacancy> registry = demonstrateDomainModel();
+  await demonstrateCompanies(registry);
+  await demonstrateFutures();
+  await demonstrateStreams();
+  await demonstrateIsolates();
+}
+
+/// Модель ЛР №2 у дії: CSV → кеш → валідація → репозиторій → аналіз.
+Repository<Vacancy> demonstrateDomainModel() {
+  stdout.writeln('=== Модель предметної області ===');
+  Vacancy.clearCache();
+  final Repository<Vacancy> registry = Repository<Vacancy>();
+  final CsvReport report = processCsv(csvRows, registry, now: referenceNow);
+  stdout.writeln(
+    'CSV: додано ${report.added}, дублікатів ${report.duplicates}, '
+    'відхилено ${report.failed}; у кеші ${Vacancy.cacheSize}',
+  );
+  for (final String error in report.errors) {
+    stdout.writeln('   validate/parse: $error');
+  }
+
+  stdout.writeln('--- Аналіз вакансій (getSalaryMultiplier) ---');
+  for (final Vacancy vacancy in registry.all) {
+    final double multiplier = getSalaryMultiplier(vacancy.level);
+    stdout.writeln(
+      '${vacancy.id}: ${vacancy.level} ×$multiplier → скоринг '
+      '${salaryScore(vacancy).toStringAsFixed(0)} | '
+      '${vacancy.publishedAt.daysAgo(referenceNow)} дн. | '
+      '${vacancy.workFormat.getDescription()}',
+    );
+    printSpecialOffers(vacancy);
+  }
+
+  stdout.writeln('--- Кеш Vacancy.cached ---');
+  final Vacancy first = Vacancy.cached(
+    company: 'CloudWay',
+    position: 'Backend Developer',
+    technologyStack: const <String>['Dart', 'PostgreSQL'],
+    level: const Senior(),
+    minSalary: 3200,
+    maxSalary: 4500,
+    publishedAt: DateTime(2026, 9, 28),
+    workFormat: WorkFormat.office,
+  );
+  final Vacancy fromRegistry =
+      registry.findById(first.id) ?? (throw StateError('немає ${first.id}'));
+  stdout.writeln(
+    'Повторний запит повернув той самий екземпляр: '
+    '${identical(first, fromRegistry)}; кеш ${Vacancy.cacheSize}',
+  );
+  try {
+    Vacancy.cached(
+      company: 'CloudWay',
+      position: 'Backend Developer',
+      technologyStack: const <String>['Dart'],
+      level: const Junior(),
+      minSalary: 500,
+      maxSalary: 700,
+      publishedAt: DateTime(2026, 9, 28),
+      workFormat: WorkFormat.office,
+    );
+  } on StateError catch (error) {
+    stdout.writeln('Без тихого перезапису: ${error.message}');
+  }
+
+  final List<Vacancy> novaFlutter = registry
+      .where((Vacancy v) => v.company == 'NovaTech')
+      .toList();
+  stdout.writeln(
+    'NovaTech/Flutter Developer — окремих вакансій: ${novaFlutter.length} '
+    '(${novaFlutter.map((Vacancy v) => v.workFormat.name).join(', ')})',
+  );
+  for (final WorkFormat format in WorkFormat.values) {
+    final int count = registry
+        .where((Vacancy v) => v.workFormat == format)
+        .length;
+    stdout.writeln('Формат ${format.name}: $count');
+  }
+
+  final Vacancy v1 = sample('set-1');
+  final Vacancy v2 = sample('set-1');
+  stdout.writeln(
+    'Set з двома рівними за значенням об\'єктами: ${<Vacancy>{v1, v2}.length}',
+  );
+  return registry;
+}
+
+/// [CompanyProfile]: валідація, асинхронне збереження, читання, зв'язок
+/// з вакансіями з [registry] та видалення.
+Future<void> demonstrateCompanies(Repository<Vacancy> registry) async {
+  stdout.writeln('\n=== CompanyProfile + AsyncRepository ===');
+  final AsyncRepository<CompanyProfile> companies =
+      AsyncRepository<CompanyProfile>(delay: const Duration(milliseconds: 50));
+  final List<CompanyProfile> candidates = <CompanyProfile>[
+    CompanyProfile.named('NovaTech'),
+    CompanyProfile.named('CloudWay'),
+    CompanyProfile.named('PixelForge'),
+    const CompanyProfile(id: 'ghost', name: '  '),
+  ];
+  final List<Future<void>> saves = <Future<void>>[];
+  for (final CompanyProfile profile in candidates) {
+    final List<String> errors = profile.validate();
+    if (errors.isEmpty) {
+      stdout.writeln('validate(): $profile — OK');
+      saves.add(companies.save(profile));
+    } else {
+      stdout.writeln('validate(): $profile — ${errors.join('; ')}');
+    }
+  }
+  await Future.wait<void>(saves);
+
+  final CompanyProfile? nova = await companies.load(
+    CompanyProfile.idFor('NovaTech'),
+  );
+  stdout.writeln('load(novatech): $nova');
+  for (final CompanyProfile profile in await companies.getAll()) {
+    final List<Vacancy> owned = registry.where(profile.owns).toList();
+    final double total = owned.fold<double>(
+      0,
+      (double sum, Vacancy v) => sum + salaryScore(v),
+    );
+    stdout.writeln(
+      '${profile.name}: вакансій ${owned.length}, '
+      'сумарний скоринг ${total.toStringAsFixed(0)}',
+    );
+  }
+  await companies.delete('pixelforge');
+  stdout.writeln(
+    'Після delete(pixelforge): ${(await companies.getAll()).length} профілі',
+  );
+}
+
+/// Future, async/await, Stopwatch, Future.wait, `.wait`, runZonedGuarded.
+Future<void> demonstrateFutures() async {
+  stdout.writeln('\n=== ЛР №3: Future та async/await ===');
   final AsyncRepository<Vacancy> repository = AsyncRepository<Vacancy>();
+  final Vacancy forgotten = sample('forgotten', workFormat: WorkFormat.hybrid);
+  stdout.writeln('validate() перед save: ${forgotten.validate(referenceNow)}');
   // ignore: unawaited_futures
-  repository.save(sample('forgotten'));
+  repository.save(forgotten);
   stdout.writeln(
     'Забутий await (синхронне читання): ${repository.containsSynchronously('forgotten') ? 'дані є' : 'даних ще немає'}',
   );
   await Future<void>.delayed(const Duration(milliseconds: 550));
+  stdout.writeln(
+    'Після очікування: ${repository.containsSynchronously('forgotten') ? 'дані є' : 'даних немає'}',
+  );
   final Stopwatch sequential = Stopwatch()..start();
   await task('A');
   await task('B');
@@ -74,10 +226,9 @@ Future<void> main() async {
     (Object error, StackTrace stack) =>
         stdout.writeln('Зона перехопила помилку без await: $error'),
   );
-  await demonstrateStreams();
-  await demonstrateIsolates();
 }
 
+/// Isolate.run для CPU-задачі та перевірка ізоляції пам'яті.
 Future<void> demonstrateIsolates() async {
   stdout.writeln('\n=== ЛР №3: Isolate.run ===');
   const int limit = 1000000;
@@ -98,17 +249,18 @@ Future<void> demonstrateIsolates() async {
   );
 }
 
+/// async*, StreamController, cancel, подвійна підписка, broadcast, конвеєр.
 Future<void> demonstrateStreams() async {
   stdout.writeln('\n=== ЛР №3: потоки даних ===');
   final List<Vacancy> vacancies = <Vacancy>[
-    sample('s1'),
-    sample('s2'),
-    sample('s3'),
+    sample('s1', workFormat: WorkFormat.remote, level: const Junior()),
+    sample('s2', workFormat: WorkFormat.office, level: const Middle()),
+    sample('s3', workFormat: WorkFormat.hybrid, level: const Senior()),
   ];
   final Stream<Vacancy> lazy = watchAll<Vacancy>(vacancies);
   stdout.writeln('До підписки на watchAll');
   await for (final Vacancy item in lazy) {
-    stdout.writeln('watchAll: ${item.id}');
+    stdout.writeln('watchAll: ${item.id} (${item.workFormat.displayName})');
   }
   final StreamController<VacancyEvent> controller = bufferedEvents();
   controller.add(VacancyEvent('created', vacancies[0]));
@@ -172,11 +324,18 @@ Future<void> demonstrateStreams() async {
       await Stream<VacancyEvent>.fromIterable(<VacancyEvent>[
             VacancyEvent('created', vacancies[0]),
             VacancyEvent('updated', vacancies[1]),
+            VacancyEvent('created', vacancies[1]),
             VacancyEvent('created', vacancies[2]),
+            VacancyEvent('created', sample('s4', level: const Senior())),
           ])
           .where((VacancyEvent event) => event.type == 'created')
-          .map((VacancyEvent event) => event.vacancy.id)
-          .take(2)
+          .where((VacancyEvent event) => event.vacancy.isValidAt(referenceNow))
+          .map(
+            (VacancyEvent event) =>
+                '${event.vacancy.id}[${event.vacancy.workFormat.name}] '
+                '×${getSalaryMultiplier(event.vacancy.level)}',
+          )
+          .take(3)
           .toList();
-  stdout.writeln('Конвеєр: $pipeline');
+  stdout.writeln('Конвеєр (created → valid → скоринг → take(3)): $pipeline');
 }
